@@ -1,4 +1,4 @@
-# Discord TTS Bot (Rust)
+# RusTTS
 
 Bot de Discord Text-to-Speech (TTS) ultraligero optimizado para servidores Debian con poca memoria RAM (< 25 MB en ejecución), sin bases de datos externas.
 
