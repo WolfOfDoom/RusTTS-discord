@@ -1,6 +1,6 @@
 [package]
 name = "rustts"
-version = "0.1.0"
+version = "0.2.1"
 edition = "2021"
 
 [[bin]]
@@ -18,6 +18,7 @@ serenity = { version = "0.12", default-features = false, features = [
 ] }
 poise = "0.6"
 songbird = { version = "0.6", features = ["builtin-queue"] }
+symphonia = { version = "0.5", features = ["mp3"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 urlencoding = "2"

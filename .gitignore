@@ -3,7 +3,6 @@
 
 # Variables de entorno y secretos
 .env
-.env.*
 
 # Archivos temporales y del sistema
 *.log

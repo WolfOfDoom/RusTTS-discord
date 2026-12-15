@@ -8,7 +8,7 @@ use poise::serenity_prelude as serenity;
 use regex::Regex;
 use serenity::{ChannelId, GuildId, Message, MessageType, UserId};
 use songbird::input::HttpRequest;
-use songbird::SerenityInit;
+use songbird::{Event, EventContext, EventHandler as VoiceEventHandler, SerenityInit, TrackEvent};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 type Context<'a> = poise::Context<'a, Data, Error>;
@@ -57,6 +57,24 @@ impl VozPreferida {
             Self::Joanna => "Joanna",
             Self::Google => "google",
         }
+    }
+}
+
+struct TrackErrorNotifier;
+
+#[serenity::async_trait]
+impl VoiceEventHandler for TrackErrorNotifier {
+    async fn act(&self, ctx: &EventContext<'_>) -> Option<Event> {
+        if let EventContext::Track(track_list) = ctx {
+            for (state, handle) in *track_list {
+                eprintln!(
+                    "[TTS] Error reproduciendo pista {:?}: {:?}",
+                    handle.uuid(),
+                    state.playing
+                );
+            }
+        }
+        None
     }
 }
 
@@ -441,7 +459,11 @@ async fn conectar(
     };
 
     match manager.join(guild_id, voice_channel_id).await {
-        Ok(_) => {
+        Ok(handler_lock) => {
+            {
+                let mut handler = handler_lock.lock().await;
+                handler.add_global_event(TrackEvent::Error.into(), TrackErrorNotifier);
+            }
             let texto_channel_id = ctx.channel_id();
             ctx.data().estado_servidores.insert(
                 guild_id,
