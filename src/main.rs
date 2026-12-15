@@ -400,6 +400,8 @@ async fn conectar(
     #[channel_types("Voice", "Stage")]
     canal_voz: Option<serenity::Channel>,
 ) -> Result<(), Error> {
+    ctx.defer().await?;
+
     let guild_id = match ctx.guild_id() {
         Some(id) => id,
         None => {
@@ -466,6 +468,8 @@ async fn conectar(
 /// Desconecta el bot del canal de voz y detiene la lectura automática.
 #[poise::command(slash_command, guild_only)]
 async fn desconectar(ctx: Context<'_>) -> Result<(), Error> {
+    ctx.defer().await?;
+
     let guild_id = match ctx.guild_id() {
         Some(id) => id,
         None => {
@@ -514,6 +518,8 @@ async fn decir(
     ctx: Context<'_>,
     #[description = "Texto a reproducir en el canal de voz"] texto: String,
 ) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+
     let guild_id = match ctx.guild_id() {
         Some(id) => id,
         None => {
