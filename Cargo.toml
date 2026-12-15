@@ -1,7 +1,11 @@
 [package]
-name = "discord-tts-bot"
+name = "rustts"
 version = "0.1.0"
 edition = "2021"
+
+[[bin]]
+name = "RusTTS"
+path = "src/main.rs"
 
 [dependencies]
 serenity = { version = "0.12", default-features = false, features = [

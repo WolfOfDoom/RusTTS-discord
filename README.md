@@ -25,7 +25,7 @@ sudo apt install -y ffmpeg libopus0 ca-certificates pkg-config libopus-dev build
 
 ```bash
 cargo build --release
-./target/release/discord-tts-bot
+./target/release/RusTTS
 ```
 
 ## Comandos (Slash Commands)

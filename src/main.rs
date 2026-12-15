@@ -638,7 +638,7 @@ async fn main() {
         .setup(|ctx, _ready, framework| {
             Box::pin(async move {
                 poise::builtins::register_globally(ctx, &framework.options().commands).await?;
-                println!("Bot TTS conectado y slash commands registrados.");
+                println!("RusTTS conectado y slash commands registrados.");
                 Ok(Data::new())
             })
         })
