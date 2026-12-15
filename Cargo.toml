@@ -17,9 +17,9 @@ serenity = { version = "0.12", default-features = false, features = [
     "cache",
 ] }
 poise = "0.6"
-songbird = { version = "0.4", features = ["builtin-queue"] }
+songbird = { version = "0.6", features = ["builtin-queue"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
-reqwest = { version = "0.11", default-features = false, features = ["rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 urlencoding = "2"
 dotenvy = "0.15"
 dashmap = "6"
