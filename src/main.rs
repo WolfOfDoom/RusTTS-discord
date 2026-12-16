@@ -741,6 +741,10 @@ async fn event_handler(
 
 #[tokio::main]
 async fn main() {
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .expect("instalar CryptoProvider");
+
     let _ = dotenvy::dotenv();
 
     let token = match env::var("DISCORD_TOKEN") {

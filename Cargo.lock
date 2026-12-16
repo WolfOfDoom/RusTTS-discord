@@ -3145,7 +3145,7 @@ dependencies = [
 
 [[package]]
 name = "rustts"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "dashmap 6.2.1",
  "dotenvy",
@@ -3154,6 +3154,7 @@ dependencies = [
  "poise",
  "regex",
  "reqwest",
+ "rustls 0.23.49",
  "serenity",
  "songbird",
  "symphonia",
