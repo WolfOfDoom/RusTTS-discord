@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
 use msedge_tts::tts::client::connect as edge_tts_connect;
@@ -19,7 +20,10 @@ type Context<'a> = poise::Context<'a, Data, Error>;
 struct EstadoServidor {
     canal_voz: ChannelId,
     canal_texto: ChannelId,
+    ultimo_hablante: Option<(UserId, Instant)>,
 }
+
+const COOLDOWN_NOMBRE_AUTOR: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, poise::ChoiceParameter)]
 enum VozPreferida {
@@ -359,10 +363,14 @@ fn tipo_adjunto_texto(msg: &Message) -> Option<&'static str> {
     Some(tipo)
 }
 
-pub fn formatear_mensaje_tts(autor: &str, msg: &Message) -> Option<String> {
+pub fn formatear_mensaje_tts(autor: &str, msg: &Message, incluir_autor: bool) -> Option<String> {
     // 1. Stickers
     if let Some(sticker) = msg.sticker_items.first() {
-        return Some(format!("{} envió el sticker {}", autor, sticker.name));
+        return Some(if incluir_autor {
+            format!("{} envió el sticker {}", autor, sticker.name)
+        } else {
+            format!("Envió el sticker {}", sticker.name)
+        });
     }
 
     let contenido_original = msg.content.trim();
@@ -370,13 +378,23 @@ pub fn formatear_mensaje_tts(autor: &str, msg: &Message) -> Option<String> {
 
     // 2. Mensaje vacío sin adjuntos
     if contenido_original.is_empty() {
-        return adjunto.map(|tipo| format!("{} envió {}", autor, tipo));
+        return adjunto.map(|tipo| {
+            if incluir_autor {
+                format!("{} envió {}", autor, tipo)
+            } else {
+                format!("Envió {}", tipo)
+            }
+        });
     }
 
     // 3. Caso especial: mensaje es únicamente un emoji Unicode
     if adjunto.is_none() {
         if let Some(nombre_emoji) = nombre_emoji_unicode(contenido_original) {
-            return Some(format!("{} envió el emoji {}", autor, nombre_emoji));
+            return Some(if incluir_autor {
+                format!("{} envió el emoji {}", autor, nombre_emoji)
+            } else {
+                format!("Envió el emoji {}", nombre_emoji)
+            });
         }
     }
 
@@ -389,7 +407,11 @@ pub fn formatear_mensaje_tts(autor: &str, msg: &Message) -> Option<String> {
                         .get(1)
                         .map(|m| m.as_str().replace('_', " "))
                         .unwrap_or_default();
-                    return Some(format!("{} envió el emoji {}", autor, nombre));
+                    return Some(if incluir_autor {
+                        format!("{} envió el emoji {}", autor, nombre)
+                    } else {
+                        format!("Envió el emoji {}", nombre)
+                    });
                 }
             }
         }
@@ -399,7 +421,11 @@ pub fn formatear_mensaje_tts(autor: &str, msg: &Message) -> Option<String> {
     if adjunto.is_none() {
         if let Some(m) = regex_url().find(contenido_original) {
             if m.as_str() == contenido_original {
-                return Some(format!("{} envió un enlace", autor));
+                return Some(if incluir_autor {
+                    format!("{} envió un enlace", autor)
+                } else {
+                    "Envió un enlace".to_string()
+                });
             }
         }
     }
@@ -446,12 +472,26 @@ pub fn formatear_mensaje_tts(autor: &str, msg: &Message) -> Option<String> {
     let texto_final = normalizar_espacios(&con_unicode_emojis);
 
     if texto_final.is_empty() {
-        return adjunto.map(|tipo| format!("{} envió {}", autor, tipo));
+        return adjunto.map(|tipo| {
+            if incluir_autor {
+                format!("{} envió {}", autor, tipo)
+            } else {
+                format!("Envió {}", tipo)
+            }
+        });
     }
 
     match adjunto {
-        Some(tipo) => Some(format!("{} envió {} y dice: {}", autor, tipo, texto_final)),
-        None => Some(format!("{} dice: {}", autor, texto_final)),
+        Some(tipo) => Some(if incluir_autor {
+            format!("{} envió {} y dice: {}", autor, tipo, texto_final)
+        } else {
+            format!("Envió {} y dice: {}", tipo, texto_final)
+        }),
+        None => Some(if incluir_autor {
+            format!("{} dice: {}", autor, texto_final)
+        } else {
+            texto_final
+        }),
     }
 }
 
@@ -515,6 +555,7 @@ async fn conectar(
                 EstadoServidor {
                     canal_voz: voice_channel_id,
                     canal_texto: texto_channel_id,
+                    ultimo_hablante: None,
                 },
             );
             ctx.say(format!(
@@ -660,20 +701,32 @@ async fn event_handler(
             None => return Ok(()),
         };
 
-        let vinculado = data
-            .estado_servidores
-            .get(&guild_id)
-            .map(|estado| {
-                msg.channel_id == estado.canal_texto || msg.channel_id == estado.canal_voz
-            })
-            .unwrap_or(false);
+        let incluir_autor = match data.estado_servidores.get_mut(&guild_id) {
+            Some(mut estado) => {
+                let vinculado =
+                    msg.channel_id == estado.canal_texto || msg.channel_id == estado.canal_voz;
+                if !vinculado {
+                    return Ok(());
+                }
 
-        if !vinculado {
-            return Ok(());
-        }
+                let ahora = Instant::now();
+                let debe_leer_autor = match estado.ultimo_hablante {
+                    Some((ultimo_id, momento))
+                        if ultimo_id == msg.author.id
+                            && ahora.duration_since(momento) < COOLDOWN_NOMBRE_AUTOR =>
+                    {
+                        false
+                    }
+                    _ => true,
+                };
+                estado.ultimo_hablante = Some((msg.author.id, ahora));
+                debe_leer_autor
+            }
+            None => return Ok(()),
+        };
 
         let autor = obtener_nombre_autor(&ctx.cache, msg);
-        if let Some(texto_tts) = formatear_mensaje_tts(&autor, msg) {
+        if let Some(texto_tts) = formatear_mensaje_tts(&autor, msg, incluir_autor) {
             let voz = data.voz_de_usuario(msg.author.id);
             if let Err(err) =
                 encolar_tts(ctx, &data.http_client, guild_id, voz, texto_tts).await
