@@ -4,6 +4,8 @@ use std::env;
 use std::sync::OnceLock;
 
 use dashmap::DashMap;
+use msedge_tts::tts::client::connect as edge_tts_connect;
+use msedge_tts::tts::SpeechConfig;
 use poise::serenity_prelude as serenity;
 use regex::Regex;
 use serenity::{ChannelId, GuildId, Message, MessageType, UserId};
@@ -21,40 +23,57 @@ struct EstadoServidor {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, poise::ChoiceParameter)]
 enum VozPreferida {
-    #[name = "Mia (Español MX)"]
-    Mia,
-    #[name = "Enrique (Español ES)"]
-    Enrique,
-    #[name = "Conchita (Español ES)"]
-    Conchita,
-    #[name = "Miguel (Español US)"]
-    Miguel,
-    #[name = "Penelope (Español US)"]
-    Penelope,
-    #[name = "Brian (Inglés UK)"]
-    Brian,
-    #[name = "Joanna (Inglés US)"]
-    Joanna,
+    #[name = "Dalia (Español MX)"]
+    Dalia,
+    #[name = "Jorge (Español MX)"]
+    Jorge,
+    #[name = "Alvaro (Español ES)"]
+    Alvaro,
+    #[name = "Elvira (Español ES)"]
+    Elvira,
+    #[name = "Alonso (Español US)"]
+    Alonso,
+    #[name = "Paloma (Español US)"]
+    Paloma,
+    #[name = "Ryan (Inglés UK)"]
+    Ryan,
+    #[name = "Jenny (Inglés US)"]
+    Jenny,
     #[name = "google (Google Translate TTS Español)"]
     Google,
 }
 
 impl Default for VozPreferida {
     fn default() -> Self {
-        Self::Mia
+        Self::Dalia
     }
 }
 
 impl VozPreferida {
     fn api_name(self) -> &'static str {
         match self {
-            Self::Mia => "Mia",
-            Self::Enrique => "Enrique",
-            Self::Conchita => "Conchita",
-            Self::Miguel => "Miguel",
-            Self::Penelope => "Penelope",
-            Self::Brian => "Brian",
-            Self::Joanna => "Joanna",
+            Self::Dalia => "es-MX-DaliaNeural",
+            Self::Jorge => "es-MX-JorgeNeural",
+            Self::Alvaro => "es-ES-AlvaroNeural",
+            Self::Elvira => "es-ES-ElviraNeural",
+            Self::Alonso => "es-US-AlonsoNeural",
+            Self::Paloma => "es-US-PalomaNeural",
+            Self::Ryan => "en-GB-RyanNeural",
+            Self::Jenny => "en-US-JennyNeural",
+            Self::Google => "google",
+        }
+    }
+
+    fn display_name(self) -> &'static str {
+        match self {
+            Self::Dalia => "Dalia (es-MX-DaliaNeural)",
+            Self::Jorge => "Jorge (es-MX-JorgeNeural)",
+            Self::Alvaro => "Alvaro (es-ES-AlvaroNeural)",
+            Self::Elvira => "Elvira (es-ES-ElviraNeural)",
+            Self::Alonso => "Alonso (es-US-AlonsoNeural)",
+            Self::Paloma => "Paloma (es-US-PalomaNeural)",
+            Self::Ryan => "Ryan (en-GB-RyanNeural)",
+            Self::Jenny => "Jenny (en-US-JennyNeural)",
             Self::Google => "google",
         }
     }
@@ -238,19 +257,32 @@ fn normalizar_espacios(texto: &str) -> String {
     texto.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn construir_url_tts(voz: VozPreferida, texto: &str) -> String {
-    let texto_codificado = urlencoding::encode(texto);
-    match voz {
-        VozPreferida::Google => format!(
-            "https://translate.google.com/translate_tts?ie=UTF-8&tl=es&client=tw-ob&q={}",
-            texto_codificado
-        ),
-        _ => format!(
-            "https://api.streamelements.com/kappa/v2/speech?voice={}&text={}",
-            voz.api_name(),
-            texto_codificado
-        ),
-    }
+fn escapar_xml(texto: &str) -> String {
+    texto
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+async fn sintetizar_edge_tts(voz: VozPreferida, texto: String) -> Result<Vec<u8>, Error> {
+    let voice_name = voz.api_name().to_owned();
+    let texto_xml = escapar_xml(&texto);
+
+    let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, Error> {
+        let config = SpeechConfig {
+            voice_name,
+            audio_format: "audio-24khz-48kbitrate-mono-mp3".to_owned(),
+            pitch: 0,
+            rate: 0,
+            volume: 0,
+        };
+        let mut tts = edge_tts_connect()?;
+        let audio = tts.synthesize(&texto_xml, &config)?;
+        Ok(audio.audio_bytes)
+    })
+    .await??;
+
+    Ok(bytes)
 }
 
 async fn encolar_tts(
@@ -274,11 +306,24 @@ async fn encolar_tts(
         None => return Ok(()),
     };
 
-    let url = construir_url_tts(voz, &texto_limpio);
-    let fuente = HttpRequest::new(http_client.clone(), url);
+    if voz == VozPreferida::Google {
+        let texto_codificado = urlencoding::encode(&texto_limpio);
+        let url = format!(
+            "https://translate.google.com/translate_tts?ie=UTF-8&tl=es&client=tw-ob&q={}",
+            texto_codificado
+        );
+        let fuente = HttpRequest::new(http_client.clone(), url);
+        let mut handler = handler_lock.lock().await;
+        handler.enqueue_input(fuente.into()).await;
+    } else {
+        let audio_bytes = sintetizar_edge_tts(voz, texto_limpio).await?;
+        if audio_bytes.is_empty() {
+            return Err("Edge TTS devolvió audio vacío".into());
+        }
+        let mut handler = handler_lock.lock().await;
+        handler.enqueue_input(audio_bytes.into()).await;
+    }
 
-    let mut handler = handler_lock.lock().await;
-    handler.enqueue_input(fuente.into()).await;
     Ok(())
 }
 
@@ -527,7 +572,10 @@ async fn voz(
     ctx.data().voces_usuarios.insert(ctx.author().id, nombre);
     ctx.send(
         poise::CreateReply::default()
-            .content(format!("Tu voz preferida ahora es **{}**.", nombre.api_name()))
+            .content(format!(
+                "Tu voz preferida ahora es **{}**.",
+                nombre.display_name()
+            ))
             .ephemeral(true),
     )
     .await?;

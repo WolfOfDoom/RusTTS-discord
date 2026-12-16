@@ -32,5 +32,5 @@ cargo build --release
 
 - `/conectar [canal_voz]` — Conecta el bot al canal de voz y vincula el chat para lectura automática.
 - `/desconectar` — Desconecta el bot, limpia la cola y detiene la lectura automática.
-- `/voz <nombre>` — Selecciona tu voz preferida (`Mia`, `Enrique`, `Conchita`, `Miguel`, `Penelope`, `Brian`, `Joanna`, `google`).
+- `/voz <nombre>` — Selecciona tu voz preferida (`Dalia`, `Jorge`, `Alvaro`, `Elvira`, `Alonso`, `Paloma`, `Ryan`, `Jenny`, `google`).
 - `/decir <texto>` — Lee un texto directamente en el canal de voz.
